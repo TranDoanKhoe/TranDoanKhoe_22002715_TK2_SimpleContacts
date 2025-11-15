@@ -1,7 +1,8 @@
 // Câu 3: Màn hình danh sách liên hệ
 // Câu 4: Thêm liên hệ mới (Modal/Form)
+// Câu 8: Tìm kiếm/Filter real-time
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -24,6 +25,10 @@ export default function ContactsScreen() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   
+  // Câu 8: Search & Filter
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  
   // Câu 4: State cho Modal thêm contact
   const [modalVisible, setModalVisible] = useState(false);
   const [editingContact, setEditingContact] = useState(null); // Câu 6: Track contact đang edit
@@ -39,7 +44,7 @@ export default function ContactsScreen() {
     loadContacts();
   }, []);
 
-  const loadContacts = async () => {
+  const loadContacts = useCallback(async () => {
     try {
       setLoading(true);
       const db = getDatabase();
@@ -51,7 +56,29 @@ export default function ContactsScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Câu 8: Filter contacts real-time với useMemo
+  const filteredContacts = useMemo(() => {
+    let filtered = [...contacts];
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (contact) =>
+          contact.name.toLowerCase().includes(query) ||
+          (contact.phone && contact.phone.includes(query))
+      );
+    }
+
+    // Filter by favorite
+    if (showFavoritesOnly) {
+      filtered = filtered.filter((contact) => contact.favorite === 1);
+    }
+
+    return filtered;
+  }, [contacts, searchQuery, showFavoritesOnly]);
 
   // Câu 4: Validate form
   const validateForm = () => {
@@ -266,14 +293,44 @@ export default function ContactsScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Câu 8: Search & Filter */}
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="🔍 Tìm kiếm theo tên hoặc số điện thoại..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        
+        <TouchableOpacity
+          style={[
+            styles.filterButton,
+            showFavoritesOnly && styles.filterButtonActive,
+          ]}
+          onPress={() => setShowFavoritesOnly(!showFavoritesOnly)}
+        >
+          <Text style={styles.filterIcon}>
+            {showFavoritesOnly ? '⭐' : '☆'}
+          </Text>
+          <Text
+            style={[
+              styles.filterText,
+              showFavoritesOnly && styles.filterTextActive,
+            ]}
+          >
+            Yêu thích
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Danh sách contacts */}
       <FlatList
-        data={contacts}
+        data={filteredContacts}
         keyExtractor={(item) => item.id.toString()}
         renderItem={renderContactItem}
         ListEmptyComponent={renderEmptyState}
         contentContainerStyle={
-          contacts.length === 0 ? styles.emptyListContainer : styles.listContainer
+          filteredContacts.length === 0 ? styles.emptyListContainer : styles.listContainer
         }
       />
 
@@ -420,6 +477,49 @@ const styles = StyleSheet.create({
     fontSize: 28,
     color: '#ffffff',
     fontWeight: '300',
+  },
+  // Câu 8: Search & Filter styles
+  searchContainer: {
+    backgroundColor: '#ffffff',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  searchInput: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 16,
+    color: '#1e293b',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 12,
+  },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  filterButtonActive: {
+    backgroundColor: '#fef3c7',
+    borderColor: '#fbbf24',
+  },
+  filterIcon: {
+    fontSize: 18,
+    marginRight: 8,
+  },
+  filterText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  filterTextActive: {
+    color: '#d97706',
   },
   listContainer: {
     padding: 16,
