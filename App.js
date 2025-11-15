@@ -1,3 +1,6 @@
+// Câu 1: Khởi tạo & cấu hình dự án
+// App chính khởi tạo database và hiển thị ContactsScreen
+
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useEffect, useState } from 'react';
