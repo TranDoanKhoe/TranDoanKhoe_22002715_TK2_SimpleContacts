@@ -1,8 +1,9 @@
 // Câu 3: Màn hình danh sách liên hệ
 // Câu 4: Thêm liên hệ mới (Modal/Form)
 // Câu 8: Tìm kiếm/Filter real-time
+// Câu 10: Sử dụng custom hook useContacts
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -19,23 +20,29 @@ import {
   Platform,
   Alert,
 } from 'react-native';
-import { getDatabase } from '../db';
+import useContacts from '../hooks/useContacts';
 
 export default function ContactsScreen() {
-  const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Câu 10: Sử dụng custom hook
+  const {
+    contacts,
+    allContacts,
+    loading,
+    searchQuery,
+    showFavoritesOnly,
+    importLoading,
+    setSearchQuery,
+    setShowFavoritesOnly,
+    addContact,
+    updateContact,
+    deleteContact,
+    toggleFavorite,
+    importContacts,
+  } = useContacts();
   
-  // Câu 8: Search & Filter
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  
-  // Câu 9: Import API state
-  const [importLoading, setImportLoading] = useState(false);
-  const [importError, setImportError] = useState(null);
-  
-  // Câu 4: State cho Modal thêm contact
+  // State cho Modal
   const [modalVisible, setModalVisible] = useState(false);
-  const [editingContact, setEditingContact] = useState(null); // Câu 6: Track contact đang edit
+  const [editingContact, setEditingContact] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -43,46 +50,7 @@ export default function ContactsScreen() {
   });
   const [formErrors, setFormErrors] = useState({});
 
-  // Câu 3: Load danh sách contacts từ SQLite
-  useEffect(() => {
-    loadContacts();
-  }, []);
 
-  const loadContacts = useCallback(async () => {
-    try {
-      setLoading(true);
-      const db = getDatabase();
-      const results = await db.getAllAsync('SELECT * FROM contacts ORDER BY name ASC');
-      setContacts(results);
-      console.log(`📱 Loaded ${results.length} contacts`);
-    } catch (error) {
-      console.error('❌ Error loading contacts:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Câu 8: Filter contacts real-time với useMemo
-  const filteredContacts = useMemo(() => {
-    let filtered = [...contacts];
-
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (contact) =>
-          contact.name.toLowerCase().includes(query) ||
-          (contact.phone && contact.phone.includes(query))
-      );
-    }
-
-    // Filter by favorite
-    if (showFavoritesOnly) {
-      filtered = filtered.filter((contact) => contact.favorite === 1);
-    }
-
-    return filtered;
-  }, [contacts, searchQuery, showFavoritesOnly]);
 
   // Câu 4: Validate form
   const validateForm = () => {
@@ -109,22 +77,10 @@ export default function ContactsScreen() {
     }
 
     try {
-      const db = getDatabase();
-      
       if (editingContact) {
-        // Câu 6: Cập nhật contact
-        await db.runAsync(
-          'UPDATE contacts SET name = ?, phone = ?, email = ? WHERE id = ?',
-          [formData.name.trim(), formData.phone.trim(), formData.email.trim(), editingContact.id]
-        );
-        console.log('✅ Contact updated successfully');
+        await updateContact(editingContact.id, formData);
       } else {
-        // Câu 4: Thêm contact mới
-        await db.runAsync(
-          'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
-          [formData.name.trim(), formData.phone.trim(), formData.email.trim()]
-        );
-        console.log('✅ Contact added successfully');
+        await addContact(formData);
       }
       
       // Reset form và đóng modal
@@ -132,9 +88,6 @@ export default function ContactsScreen() {
       setFormErrors({});
       setEditingContact(null);
       setModalVisible(false);
-      
-      // Refresh danh sách
-      loadContacts();
     } catch (error) {
       console.error('❌ Error saving contact:', error);
       setFormErrors({ general: 'Không thể lưu liên hệ. Vui lòng thử lại.' });
@@ -161,25 +114,7 @@ export default function ContactsScreen() {
     setModalVisible(true);
   };
 
-  // Câu 5: Toggle favorite
-  const toggleFavorite = async (contactId, currentFavorite) => {
-    try {
-      const db = getDatabase();
-      const newFavorite = currentFavorite === 1 ? 0 : 1;
-      
-      await db.runAsync(
-        'UPDATE contacts SET favorite = ? WHERE id = ?',
-        [newFavorite, contactId]
-      );
-      
-      console.log(`✅ Toggled favorite for contact ${contactId}`);
-      
-      // Refresh danh sách
-      loadContacts();
-    } catch (error) {
-      console.error('❌ Error toggling favorite:', error);
-    }
-  };
+
 
   // Câu 7: Xóa contact với xác nhận
   const handleDeleteContact = (contact) => {
@@ -194,87 +129,11 @@ export default function ContactsScreen() {
         {
           text: 'Xóa',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              const db = getDatabase();
-              await db.runAsync('DELETE FROM contacts WHERE id = ?', [contact.id]);
-              
-              console.log(`✅ Deleted contact ${contact.id}`);
-              
-              // Refresh danh sách
-              loadContacts();
-            } catch (error) {
-              console.error('❌ Error deleting contact:', error);
-              Alert.alert('Lỗi', 'Không thể xóa liên hệ. Vui lòng thử lại.');
-            }
-          },
+          onPress: () => deleteContact(contact.id),
         },
       ]
     );
   };
-
-  // Câu 9: Import contacts từ API
-  const handleImportContacts = useCallback(async () => {
-    try {
-      setImportLoading(true);
-      setImportError(null);
-
-      // Fetch từ JSONPlaceholder API
-      const response = await fetch('https://jsonplaceholder.typicode.com/users');
-      
-      if (!response.ok) {
-        throw new Error('Không thể tải dữ liệu từ API');
-      }
-
-      const users = await response.json();
-      const db = getDatabase();
-      
-      let importedCount = 0;
-      let skippedCount = 0;
-
-      // Map và insert từng contact
-      for (const user of users) {
-        const phone = user.phone.split(' ')[0]; // Lấy số đầu tiên
-        
-        // Kiểm tra trùng lặp theo phone
-        const existing = await db.getFirstAsync(
-          'SELECT id FROM contacts WHERE phone = ?',
-          [phone]
-        );
-
-        if (existing) {
-          skippedCount++;
-          console.log(`⏭️ Skipped duplicate: ${user.name} (${phone})`);
-          continue;
-        }
-
-        // Insert contact mới
-        await db.runAsync(
-          'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
-          [user.name, phone, user.email]
-        );
-        
-        importedCount++;
-      }
-
-      console.log(`✅ Imported ${importedCount} contacts, skipped ${skippedCount} duplicates`);
-      
-      // Refresh danh sách
-      await loadContacts();
-      
-      Alert.alert(
-        'Import thành công',
-        `Đã import ${importedCount} liên hệ mới.\n${skippedCount > 0 ? `Bỏ qua ${skippedCount} liên hệ trùng lặp.` : ''}`
-      );
-      
-    } catch (error) {
-      console.error('❌ Error importing contacts:', error);
-      setImportError(error.message);
-      Alert.alert('Lỗi import', error.message);
-    } finally {
-      setImportLoading(false);
-    }
-  }, [loadContacts]);
 
   // Xác nhận import
   const confirmImport = () => {
@@ -283,7 +142,7 @@ export default function ContactsScreen() {
       'Bạn có muốn import danh sách liên hệ mẫu từ API không? (Liên hệ trùng số điện thoại sẽ bị bỏ qua)',
       [
         { text: 'Hủy', style: 'cancel' },
-        { text: 'Import', onPress: handleImportContacts },
+        { text: 'Import', onPress: importContacts },
       ]
     );
   };
@@ -291,8 +150,11 @@ export default function ContactsScreen() {
   // Render từng item trong danh sách
   const renderContactItem = ({ item }) => (
     <TouchableOpacity
-      style={styles.contactItem}
-      onLongPress={() => openEditModal(item)} // Câu 6: Long press để edit
+      style={[
+        styles.contactItem,
+        item.favorite === 1 && styles.contactItemFavorite, // Câu 10: Highlight favorites
+      ]}
+      onLongPress={() => openEditModal(item)}
       activeOpacity={0.7}
     >
       <View style={styles.contactInfo}>
@@ -363,7 +225,7 @@ export default function ContactsScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>Danh Bạ</Text>
-          <Text style={styles.headerSubtitle}>{contacts.length} liên hệ</Text>
+          <Text style={styles.headerSubtitle}>{allContacts.length} liên hệ</Text>
         </View>
         
         {/* Câu 4: Nút thêm contact */}
@@ -422,12 +284,12 @@ export default function ContactsScreen() {
 
       {/* Danh sách contacts */}
       <FlatList
-        data={filteredContacts}
+        data={contacts}
         keyExtractor={(item) => item.id.toString()}
         renderItem={renderContactItem}
         ListEmptyComponent={renderEmptyState}
         contentContainerStyle={
-          filteredContacts.length === 0 ? styles.emptyListContainer : styles.listContainer
+          contacts.length === 0 ? styles.emptyListContainer : styles.listContainer
         }
       />
 
@@ -658,6 +520,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 2,
+  },
+  // Câu 10: Highlight favorite contacts
+  contactItemFavorite: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 2,
+    borderColor: '#fbbf24',
   },
   contactInfo: {
     flex: 1,
