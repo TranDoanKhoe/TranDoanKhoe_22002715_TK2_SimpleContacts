@@ -25,6 +25,7 @@ export default function ContactsScreen() {
   
   // Câu 4: State cho Modal thêm contact
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingContact, setEditingContact] = useState(null); // Câu 6: Track contact đang edit
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -69,37 +70,61 @@ export default function ContactsScreen() {
     return Object.keys(errors).length === 0;
   };
 
-  // Câu 4: Thêm contact mới
-  const handleAddContact = async () => {
+  // Câu 4 & 6: Thêm hoặc cập nhật contact
+  const handleSaveContact = async () => {
     if (!validateForm()) {
       return;
     }
 
     try {
       const db = getDatabase();
-      await db.runAsync(
-        'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
-        [formData.name.trim(), formData.phone.trim(), formData.email.trim()]
-      );
       
-      console.log('✅ Contact added successfully');
+      if (editingContact) {
+        // Câu 6: Cập nhật contact
+        await db.runAsync(
+          'UPDATE contacts SET name = ?, phone = ?, email = ? WHERE id = ?',
+          [formData.name.trim(), formData.phone.trim(), formData.email.trim(), editingContact.id]
+        );
+        console.log('✅ Contact updated successfully');
+      } else {
+        // Câu 4: Thêm contact mới
+        await db.runAsync(
+          'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
+          [formData.name.trim(), formData.phone.trim(), formData.email.trim()]
+        );
+        console.log('✅ Contact added successfully');
+      }
       
       // Reset form và đóng modal
       setFormData({ name: '', phone: '', email: '' });
       setFormErrors({});
+      setEditingContact(null);
       setModalVisible(false);
       
       // Refresh danh sách
       loadContacts();
     } catch (error) {
-      console.error('❌ Error adding contact:', error);
-      setFormErrors({ general: 'Không thể thêm liên hệ. Vui lòng thử lại.' });
+      console.error('❌ Error saving contact:', error);
+      setFormErrors({ general: 'Không thể lưu liên hệ. Vui lòng thử lại.' });
     }
   };
 
   // Mở modal thêm contact
   const openAddModal = () => {
+    setEditingContact(null);
     setFormData({ name: '', phone: '', email: '' });
+    setFormErrors({});
+    setModalVisible(true);
+  };
+
+  // Câu 6: Mở modal sửa contact
+  const openEditModal = (contact) => {
+    setEditingContact(contact);
+    setFormData({
+      name: contact.name,
+      phone: contact.phone || '',
+      email: contact.email || '',
+    });
     setFormErrors({});
     setModalVisible(true);
   };
@@ -126,20 +151,34 @@ export default function ContactsScreen() {
 
   // Render từng item trong danh sách
   const renderContactItem = ({ item }) => (
-    <View style={styles.contactItem}>
+    <TouchableOpacity
+      style={styles.contactItem}
+      onLongPress={() => openEditModal(item)} // Câu 6: Long press để edit
+      activeOpacity={0.7}
+    >
       <View style={styles.contactInfo}>
         <View style={styles.contactHeader}>
           <Text style={styles.contactName}>{item.name}</Text>
           
-          {/* Câu 5: Icon sao để toggle favorite */}
-          <TouchableOpacity
-            onPress={() => toggleFavorite(item.id, item.favorite)}
-            style={styles.favoriteButton}
-          >
-            <Text style={styles.favoriteIcon}>
-              {item.favorite === 1 ? '⭐' : '☆'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.contactActions}>
+            {/* Câu 6: Nút edit */}
+            <TouchableOpacity
+              onPress={() => openEditModal(item)}
+              style={styles.editButton}
+            >
+              <Text style={styles.editIcon}>✏️</Text>
+            </TouchableOpacity>
+            
+            {/* Câu 5: Icon sao để toggle favorite */}
+            <TouchableOpacity
+              onPress={() => toggleFavorite(item.id, item.favorite)}
+              style={styles.favoriteButton}
+            >
+              <Text style={styles.favoriteIcon}>
+                {item.favorite === 1 ? '⭐' : '☆'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
         {item.phone && (
           <Text style={styles.contactPhone}>📞 {item.phone}</Text>
@@ -148,7 +187,7 @@ export default function ContactsScreen() {
           <Text style={styles.contactEmail}>✉️ {item.email}</Text>
         )}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   // Câu 3: Empty state khi chưa có contact
@@ -210,7 +249,9 @@ export default function ContactsScreen() {
         >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Thêm liên hệ mới</Text>
+              <Text style={styles.modalTitle}>
+                {editingContact ? 'Sửa liên hệ' : 'Thêm liên hệ mới'}
+              </Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <Text style={styles.modalClose}>✕</Text>
               </TouchableOpacity>
@@ -273,7 +314,7 @@ export default function ContactsScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.saveButton}
-                onPress={handleAddContact}
+                onPress={handleSaveContact}
               >
                 <Text style={styles.saveButtonText}>Lưu</Text>
               </TouchableOpacity>
@@ -370,12 +411,21 @@ const styles = StyleSheet.create({
     color: '#1e293b',
     flex: 1,
   },
+  contactActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  editButton: {
+    padding: 4,
+  },
+  editIcon: {
+    fontSize: 20,
+  },
   favoriteButton: {
     padding: 4,
   },
   favoriteIcon: {
     fontSize: 24,
-    marginLeft: 8,
   },
   contactPhone: {
     fontSize: 15,
