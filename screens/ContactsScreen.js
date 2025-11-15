@@ -104,15 +104,42 @@ export default function ContactsScreen() {
     setModalVisible(true);
   };
 
+  // Câu 5: Toggle favorite
+  const toggleFavorite = async (contactId, currentFavorite) => {
+    try {
+      const db = getDatabase();
+      const newFavorite = currentFavorite === 1 ? 0 : 1;
+      
+      await db.runAsync(
+        'UPDATE contacts SET favorite = ? WHERE id = ?',
+        [newFavorite, contactId]
+      );
+      
+      console.log(`✅ Toggled favorite for contact ${contactId}`);
+      
+      // Refresh danh sách
+      loadContacts();
+    } catch (error) {
+      console.error('❌ Error toggling favorite:', error);
+    }
+  };
+
   // Render từng item trong danh sách
   const renderContactItem = ({ item }) => (
     <View style={styles.contactItem}>
       <View style={styles.contactInfo}>
         <View style={styles.contactHeader}>
           <Text style={styles.contactName}>{item.name}</Text>
-          {item.favorite === 1 && (
-            <Text style={styles.favoriteIcon}>⭐</Text>
-          )}
+          
+          {/* Câu 5: Icon sao để toggle favorite */}
+          <TouchableOpacity
+            onPress={() => toggleFavorite(item.id, item.favorite)}
+            style={styles.favoriteButton}
+          >
+            <Text style={styles.favoriteIcon}>
+              {item.favorite === 1 ? '⭐' : '☆'}
+            </Text>
+          </TouchableOpacity>
         </View>
         {item.phone && (
           <Text style={styles.contactPhone}>📞 {item.phone}</Text>
@@ -343,8 +370,11 @@ const styles = StyleSheet.create({
     color: '#1e293b',
     flex: 1,
   },
+  favoriteButton: {
+    padding: 4,
+  },
   favoriteIcon: {
-    fontSize: 20,
+    fontSize: 24,
     marginLeft: 8,
   },
   contactPhone: {
