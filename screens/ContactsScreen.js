@@ -16,6 +16,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { getDatabase } from '../db';
 
@@ -149,6 +150,38 @@ export default function ContactsScreen() {
     }
   };
 
+  // Câu 7: Xóa contact với xác nhận
+  const handleDeleteContact = (contact) => {
+    Alert.alert(
+      'Xác nhận xóa',
+      `Bạn có chắc muốn xóa "${contact.name}" khỏi danh bạ?`,
+      [
+        {
+          text: 'Hủy',
+          style: 'cancel',
+        },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const db = getDatabase();
+              await db.runAsync('DELETE FROM contacts WHERE id = ?', [contact.id]);
+              
+              console.log(`✅ Deleted contact ${contact.id}`);
+              
+              // Refresh danh sách
+              loadContacts();
+            } catch (error) {
+              console.error('❌ Error deleting contact:', error);
+              Alert.alert('Lỗi', 'Không thể xóa liên hệ. Vui lòng thử lại.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // Render từng item trong danh sách
   const renderContactItem = ({ item }) => (
     <TouchableOpacity
@@ -177,6 +210,14 @@ export default function ContactsScreen() {
               <Text style={styles.favoriteIcon}>
                 {item.favorite === 1 ? '⭐' : '☆'}
               </Text>
+            </TouchableOpacity>
+            
+            {/* Câu 7: Nút xóa */}
+            <TouchableOpacity
+              onPress={() => handleDeleteContact(item)}
+              style={styles.deleteButton}
+            >
+              <Text style={styles.deleteIcon}>🗑️</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -426,6 +467,12 @@ const styles = StyleSheet.create({
   },
   favoriteIcon: {
     fontSize: 24,
+  },
+  deleteButton: {
+    padding: 4,
+  },
+  deleteIcon: {
+    fontSize: 20,
   },
   contactPhone: {
     fontSize: 15,
