@@ -29,6 +29,10 @@ export default function ContactsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   
+  // Câu 9: Import API state
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState(null);
+  
   // Câu 4: State cho Modal thêm contact
   const [modalVisible, setModalVisible] = useState(false);
   const [editingContact, setEditingContact] = useState(null); // Câu 6: Track contact đang edit
@@ -209,6 +213,81 @@ export default function ContactsScreen() {
     );
   };
 
+  // Câu 9: Import contacts từ API
+  const handleImportContacts = useCallback(async () => {
+    try {
+      setImportLoading(true);
+      setImportError(null);
+
+      // Fetch từ JSONPlaceholder API
+      const response = await fetch('https://jsonplaceholder.typicode.com/users');
+      
+      if (!response.ok) {
+        throw new Error('Không thể tải dữ liệu từ API');
+      }
+
+      const users = await response.json();
+      const db = getDatabase();
+      
+      let importedCount = 0;
+      let skippedCount = 0;
+
+      // Map và insert từng contact
+      for (const user of users) {
+        const phone = user.phone.split(' ')[0]; // Lấy số đầu tiên
+        
+        // Kiểm tra trùng lặp theo phone
+        const existing = await db.getFirstAsync(
+          'SELECT id FROM contacts WHERE phone = ?',
+          [phone]
+        );
+
+        if (existing) {
+          skippedCount++;
+          console.log(`⏭️ Skipped duplicate: ${user.name} (${phone})`);
+          continue;
+        }
+
+        // Insert contact mới
+        await db.runAsync(
+          'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
+          [user.name, phone, user.email]
+        );
+        
+        importedCount++;
+      }
+
+      console.log(`✅ Imported ${importedCount} contacts, skipped ${skippedCount} duplicates`);
+      
+      // Refresh danh sách
+      await loadContacts();
+      
+      Alert.alert(
+        'Import thành công',
+        `Đã import ${importedCount} liên hệ mới.\n${skippedCount > 0 ? `Bỏ qua ${skippedCount} liên hệ trùng lặp.` : ''}`
+      );
+      
+    } catch (error) {
+      console.error('❌ Error importing contacts:', error);
+      setImportError(error.message);
+      Alert.alert('Lỗi import', error.message);
+    } finally {
+      setImportLoading(false);
+    }
+  }, [loadContacts]);
+
+  // Xác nhận import
+  const confirmImport = () => {
+    Alert.alert(
+      'Import danh bạ',
+      'Bạn có muốn import danh sách liên hệ mẫu từ API không? (Liên hệ trùng số điện thoại sẽ bị bỏ qua)',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        { text: 'Import', onPress: handleImportContacts },
+      ]
+    );
+  };
+
   // Render từng item trong danh sách
   const renderContactItem = ({ item }) => (
     <TouchableOpacity
@@ -302,25 +381,43 @@ export default function ContactsScreen() {
           onChangeText={setSearchQuery}
         />
         
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            showFavoritesOnly && styles.filterButtonActive,
-          ]}
-          onPress={() => setShowFavoritesOnly(!showFavoritesOnly)}
-        >
-          <Text style={styles.filterIcon}>
-            {showFavoritesOnly ? '⭐' : '☆'}
-          </Text>
-          <Text
+        <View style={styles.filterRow}>
+          <TouchableOpacity
             style={[
-              styles.filterText,
-              showFavoritesOnly && styles.filterTextActive,
+              styles.filterButton,
+              showFavoritesOnly && styles.filterButtonActive,
             ]}
+            onPress={() => setShowFavoritesOnly(!showFavoritesOnly)}
           >
-            Yêu thích
-          </Text>
-        </TouchableOpacity>
+            <Text style={styles.filterIcon}>
+              {showFavoritesOnly ? '⭐' : '☆'}
+            </Text>
+            <Text
+              style={[
+                styles.filterText,
+                showFavoritesOnly && styles.filterTextActive,
+              ]}
+            >
+              Yêu thích
+            </Text>
+          </TouchableOpacity>
+
+          {/* Câu 9: Nút import từ API */}
+          <TouchableOpacity
+            style={styles.importButton}
+            onPress={confirmImport}
+            disabled={importLoading}
+          >
+            {importLoading ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <>
+                <Text style={styles.importIcon}>📥</Text>
+                <Text style={styles.importText}>Import API</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Danh sách contacts */}
@@ -495,7 +592,12 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     marginBottom: 12,
   },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
   filterButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -520,6 +622,25 @@ const styles = StyleSheet.create({
   },
   filterTextActive: {
     color: '#d97706',
+  },
+  importButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#10b981',
+    minHeight: 48,
+  },
+  importIcon: {
+    fontSize: 18,
+    marginRight: 8,
+  },
+  importText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
   },
   listContainer: {
     padding: 16,
