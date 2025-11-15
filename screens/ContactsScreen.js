@@ -1,5 +1,5 @@
 // Câu 3: Màn hình danh sách liên hệ
-// Hiển thị danh sách contact với FlatList, empty state, và icon favorite
+// Câu 4: Thêm liên hệ mới (Modal/Form)
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -11,12 +11,26 @@ import {
   SafeAreaView,
   StatusBar,
   TouchableOpacity,
+  Modal,
+  TextInput,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { getDatabase } from '../db';
 
 export default function ContactsScreen() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+  
+  // Câu 4: State cho Modal thêm contact
+  const [modalVisible, setModalVisible] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    phone: '',
+    email: '',
+  });
+  const [formErrors, setFormErrors] = useState({});
 
   // Câu 3: Load danh sách contacts từ SQLite
   useEffect(() => {
@@ -35,6 +49,59 @@ export default function ContactsScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Câu 4: Validate form
+  const validateForm = () => {
+    const errors = {};
+
+    // Tên không được rỗng
+    if (!formData.name.trim()) {
+      errors.name = 'Tên không được để trống';
+    }
+
+    // Email phải chứa @ nếu không rỗng
+    if (formData.email.trim() && !formData.email.includes('@')) {
+      errors.email = 'Email phải chứa ký tự @';
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  // Câu 4: Thêm contact mới
+  const handleAddContact = async () => {
+    if (!validateForm()) {
+      return;
+    }
+
+    try {
+      const db = getDatabase();
+      await db.runAsync(
+        'INSERT INTO contacts (name, phone, email) VALUES (?, ?, ?)',
+        [formData.name.trim(), formData.phone.trim(), formData.email.trim()]
+      );
+      
+      console.log('✅ Contact added successfully');
+      
+      // Reset form và đóng modal
+      setFormData({ name: '', phone: '', email: '' });
+      setFormErrors({});
+      setModalVisible(false);
+      
+      // Refresh danh sách
+      loadContacts();
+    } catch (error) {
+      console.error('❌ Error adding contact:', error);
+      setFormErrors({ general: 'Không thể thêm liên hệ. Vui lòng thử lại.' });
+    }
+  };
+
+  // Mở modal thêm contact
+  const openAddModal = () => {
+    setFormData({ name: '', phone: '', email: '' });
+    setFormErrors({});
+    setModalVisible(true);
   };
 
   // Render từng item trong danh sách
@@ -81,8 +148,15 @@ export default function ContactsScreen() {
       
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Danh Bạ</Text>
-        <Text style={styles.headerSubtitle}>{contacts.length} liên hệ</Text>
+        <View>
+          <Text style={styles.headerTitle}>Danh Bạ</Text>
+          <Text style={styles.headerSubtitle}>{contacts.length} liên hệ</Text>
+        </View>
+        
+        {/* Câu 4: Nút thêm contact */}
+        <TouchableOpacity style={styles.addButton} onPress={openAddModal}>
+          <Text style={styles.addButtonText}>+</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Danh sách contacts */}
@@ -95,6 +169,91 @@ export default function ContactsScreen() {
           contacts.length === 0 ? styles.emptyListContainer : styles.listContainer
         }
       />
+
+      {/* Câu 4: Modal thêm contact */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Thêm liên hệ mới</Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody}>
+              {/* Tên */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Tên <Text style={styles.required}>*</Text></Text>
+                <TextInput
+                  style={[styles.input, formErrors.name && styles.inputError]}
+                  placeholder="Nhập tên liên hệ"
+                  value={formData.name}
+                  onChangeText={(text) => setFormData({ ...formData, name: text })}
+                />
+                {formErrors.name && (
+                  <Text style={styles.errorText}>{formErrors.name}</Text>
+                )}
+              </View>
+
+              {/* Số điện thoại */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Số điện thoại</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Nhập số điện thoại"
+                  value={formData.phone}
+                  onChangeText={(text) => setFormData({ ...formData, phone: text })}
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              {/* Email */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Email</Text>
+                <TextInput
+                  style={[styles.input, formErrors.email && styles.inputError]}
+                  placeholder="Nhập email"
+                  value={formData.email}
+                  onChangeText={(text) => setFormData({ ...formData, email: text })}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+                {formErrors.email && (
+                  <Text style={styles.errorText}>{formErrors.email}</Text>
+                )}
+              </View>
+
+              {formErrors.general && (
+                <Text style={styles.errorText}>{formErrors.general}</Text>
+              )}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setModalVisible(false)}
+              >
+                <Text style={styles.cancelButtonText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={handleAddContact}
+              >
+                <Text style={styles.saveButtonText}>Lưu</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -121,6 +280,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   headerTitle: {
     fontSize: 28,
@@ -131,6 +293,24 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 14,
     color: '#64748b',
+  },
+  addButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#6366f1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#6366f1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  addButtonText: {
+    fontSize: 28,
+    color: '#ffffff',
+    fontWeight: '300',
   },
   listContainer: {
     padding: 16,
@@ -197,5 +377,99 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#64748b',
     textAlign: 'center',
+  },
+  // Câu 4: Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '90%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1e293b',
+  },
+  modalClose: {
+    fontSize: 28,
+    color: '#64748b',
+    fontWeight: '300',
+  },
+  modalBody: {
+    padding: 20,
+  },
+  inputGroup: {
+    marginBottom: 20,
+  },
+  inputLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1e293b',
+    marginBottom: 8,
+  },
+  required: {
+    color: '#ef4444',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 16,
+    color: '#1e293b',
+    backgroundColor: '#f8fafc',
+  },
+  inputError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+  },
+  errorText: {
+    color: '#ef4444',
+    fontSize: 14,
+    marginTop: 6,
+  },
+  modalFooter: {
+    flexDirection: 'row',
+    padding: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  saveButton: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#6366f1',
+    alignItems: 'center',
+  },
+  saveButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
   },
 });
